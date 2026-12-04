@@ -1,5 +1,6 @@
 export default function AttendanceCalendar({
   studentId,
+  studentName,
   attendanceData = {},
   setAttendanceData,
   calYear,
@@ -136,7 +137,7 @@ export default function AttendanceCalendar({
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 100);
   };
 
   const renderCalendar = () => {
