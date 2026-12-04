@@ -28,36 +28,36 @@ export default function StudentDashboard() {
     if (storedUser) {
       const parsedUser = JSON.parse(storedUser);
       setStudentInfo(parsedUser); // Load stale data immediately for fast UI
-      
+
       // Silently fetch fresh profile data in the background
       const syncProfile = async () => {
         try {
           const token = localStorage.getItem('token');
-          
+
           // FIX: Use parsedUser.id (or fallback to _id just in case)
           const studentId = parsedUser.id || parsedUser._id;
-          
+
           const res = await fetch(`https://attendance-portal-p2lp.onrender.com/api/auth/student/${studentId}`, {
             headers: { 'Authorization': `Bearer ${token}` }
           });
-          
+
           if (res.ok) {
             const freshData = await res.json();
-            
+
             // Re-map MongoDB's _id back to id to keep local storage consistent
             const updatedUser = {
               ...freshData,
-              id: freshData._id 
+              id: freshData._id
             };
-            
-            setStudentInfo(updatedUser); 
-            localStorage.setItem('user', JSON.stringify(updatedUser)); 
+
+            setStudentInfo(updatedUser);
+            localStorage.setItem('user', JSON.stringify(updatedUser));
           }
         } catch (error) {
           console.error("Failed to sync fresh profile:", error);
         }
       };
-      
+
       syncProfile();
     }
   }, []);
@@ -131,7 +131,7 @@ export default function StudentDashboard() {
     >
       <div className={`absolute inset-0 z-0 ${overlayClass}`}></div>
 
-      <StudentSidebar 
+      <StudentSidebar
         activeTab={activeTab}
         setActiveTab={setActiveTab}
         isSidebarExpanded={isSidebarExpanded}
@@ -152,9 +152,11 @@ export default function StudentDashboard() {
               attendanceData={attendanceData}
               isLoadingStats={isLoadingStats}
               calYear={calYear}
+              setCalYear={setCalYear}
               calMonth={calMonth}
+              setCalMonth={setCalMonth}
               isDarkMode={isDarkMode}
-              onMonthChange={shiftMonth}
+              onMonthChange={handleMonthChange}
             />
           )}
 
