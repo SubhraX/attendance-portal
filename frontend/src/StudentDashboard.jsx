@@ -156,7 +156,7 @@ export default function StudentDashboard() {
               calMonth={calMonth}
               setCalMonth={setCalMonth}
               isDarkMode={isDarkMode}
-              onMonthChange={handleMonthChange}
+              onMonthChange={shiftMonth}
             />
           )}
 
