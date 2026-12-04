@@ -85,6 +85,60 @@ export default function AttendanceCalendar({
     }
   };
 
+  const handleDownloadCSV = () => {
+    const daysInMonth = new Date(calYear, calMonth + 1, 0).getDate();
+    const dayNames = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+    let presentCount = 0;
+    let absentCount = 0;
+
+    const rows = [
+      ["Date", "Day", "Status"]
+    ];
+
+    for (let day = 1; day <= daysInMonth; day++) {
+      const dateString = `${calYear}-${String(calMonth + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+      const dayName = dayNames[new Date(calYear, calMonth, day).getDay()];
+      const rawStatus = attendanceData[dateString];
+
+      let statusLabel = "Not Marked";
+      if (rawStatus === 'present') {
+        statusLabel = "Present";
+        presentCount++;
+      } else if (rawStatus === 'absent') {
+        statusLabel = "Absent";
+        absentCount++;
+      }
+
+      rows.push([dateString, dayName, statusLabel]);
+    }
+
+    const totalSessions = presentCount + absentCount;
+    const percentage = totalSessions > 0 ? `${Math.round((presentCount / totalSessions) * 100)}%` : "0%";
+
+    // Add summary rows at the bottom
+    rows.push([]);
+    rows.push(["Summary", "Count", ""]);
+    rows.push(["Present", presentCount, ""]);
+    rows.push(["Absent", absentCount, ""]);
+    rows.push(["Overall", percentage, ""]);
+
+    const csvContent = rows.map(row => row.join(",")).join("\n");
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+
+    const safeName = (studentName || `student_${studentId}`).replace(/\s+/g, "_");
+    const fileName = `${safeName}_${monthNames[calMonth]}_${calYear}_Attendance.csv`;
+
+    const link = document.createElement("a");
+    link.href = url;
+    link.setAttribute("download", fileName);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
   const renderCalendar = () => {
     const daysInMonth = new Date(calYear, calMonth + 1, 0).getDate();
     const firstDay = new Date(calYear, calMonth, 1).getDay();
@@ -171,6 +225,41 @@ export default function AttendanceCalendar({
         >
           Clear Month
         </button>
+      </div>
+
+      {/* Footer Section with Download CSV & Clear Month */}
+      <div className="flex items-center justify-between mt-4 mb-6 px-1 gap-2">
+        <p className={`text-[10px] ${isDarkMode ? 'text-gray-500' : 'text-gray-400'}`}>
+          Click any cell to manually toggle attendance status.
+        </p>
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            onClick={handleDownloadCSV}
+            disabled={isModalLoading}
+            className={`text-[10px] font-bold uppercase tracking-wider px-3 py-1.5 rounded-md border transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5 ${
+              isDarkMode
+                ? 'border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/10'
+                : 'border-emerald-200 text-emerald-600 hover:bg-emerald-50'
+            }`}
+          >
+            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+            </svg>
+            Download CSV
+          </button>
+
+          <button 
+            onClick={handleClearMonth}
+            disabled={isModalLoading}
+            className={`text-[10px] font-bold uppercase tracking-wider px-3 py-1.5 rounded-md border transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
+              isDarkMode 
+                ? 'border-red-500/30 text-red-400 hover:bg-red-500/10' 
+                : 'border-red-200 text-red-600 hover:bg-red-50'
+            }`}
+          >
+            Clear Month
+          </button>
+        </div>
       </div>
     </>
   );
