@@ -1,3 +1,5 @@
+import { useState, useEffect, useRef } from 'react';
+
 export default function AttendanceCalendar({
   studentId,
   studentName,
@@ -13,6 +15,39 @@ export default function AttendanceCalendar({
   onDayClick
 }) {
   const monthNames = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  const shortMonths = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+  const [showPicker, setShowPicker] = useState(false);
+  const [pickerYear, setPickerYear] = useState(calYear);
+  const pickerRef = useRef(null);
+
+  useEffect(() => {
+    const handleClickOutside = (e) => {
+      if (pickerRef.current && !pickerRef.current.contains(e.target)) {
+        setShowPicker(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
+  const handleOpenPicker = () => {
+    setPickerYear(calYear);
+    setShowPicker(prev => !prev);
+  };
+
+  const handleSelectMonth = (monthIndex) => {
+    setCalYear(pickerYear);
+    setCalMonth(monthIndex);
+    setShowPicker(false);
+  };
+
+  const handleJumpToday = () => {
+    const now = new Date();
+    setCalYear(now.getFullYear());
+    setCalMonth(now.getMonth());
+    setShowPicker(false);
+  };
 
   const shiftMonth = (offset) => {
     let newMonth = calMonth + offset;
@@ -53,7 +88,6 @@ export default function AttendanceCalendar({
   };
 
   const handleClearMonth = async () => {
-    // 1. Identify which dates in the current visible month actually have attendance data
     const keysToClear = Object.keys(attendanceData).filter(key => {
       const d = new Date(key);
       return d.getMonth() === calMonth && d.getFullYear() === calYear;
@@ -61,19 +95,14 @@ export default function AttendanceCalendar({
 
     if (keysToClear.length === 0) return;
 
-    // 2. Optimistically clear the UI instantly (Confirm pop-up removed)
     setAttendanceData(prev => {
       const updated = { ...prev };
       keysToClear.forEach(key => delete updated[key]);
       return updated;
     });
 
-    // 3. Send requests sequentially so we don't crash the Render server
     try {
       const token = localStorage.getItem('token');
-      
-      // Using a for...of loop instead of Promise.all forces it to wait for 
-      // each request to finish before sending the next one.
       for (const dateString of keysToClear) {
         await fetch(`https://attendance-portal-p2lp.onrender.com/api/attendance/student/${studentId}/manual`, {
           method: 'POST',
@@ -117,7 +146,6 @@ export default function AttendanceCalendar({
     const totalSessions = presentCount + absentCount;
     const percentage = totalSessions > 0 ? `${Math.round((presentCount / totalSessions) * 100)}%` : "0%";
 
-    // Add summary rows at the bottom
     rows.push([]);
     rows.push(["Summary", "Count", ""]);
     rows.push(["Present", presentCount, ""]);
@@ -145,12 +173,10 @@ export default function AttendanceCalendar({
     const firstDay = new Date(calYear, calMonth, 1).getDay();
     const days = [];
 
-    // Pad start of month
     for (let i = 0; i < firstDay; i++) {
       days.push(<div key={`empty-${i}`} className="h-10 rounded-md bg-transparent"></div>);
     }
 
-    // Render actual days
     for (let day = 1; day <= daysInMonth; day++) {
       const dateString = `${calYear}-${String(calMonth + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
       const status = attendanceData[dateString];
@@ -163,9 +189,9 @@ export default function AttendanceCalendar({
           key={day} 
           onClick={() => {
             if (typeof onDayClick === 'function') {
-                onDayClick(day);
+              onDayClick(day);
             } else {
-                handleDayClick(day);
+              handleDayClick(day);
             }
           }} 
           className={`h-10 flex items-center justify-center text-sm font-bold rounded-md cursor-pointer transition-colors ${styleClass}`}
@@ -175,7 +201,6 @@ export default function AttendanceCalendar({
       );
     }
 
-    // Pad end of month to force exactly 42 cells (6 rows)
     const totalCells = firstDay + daysInMonth;
     const remainingCells = 42 - totalCells;
     for (let i = 0; i < remainingCells; i++) {
@@ -187,14 +212,113 @@ export default function AttendanceCalendar({
 
   return (
     <>
-      <div className="flex items-center justify-between mb-6">
-        <button onClick={() => typeof onMonthChange === 'function' ? onMonthChange(-1) : shiftMonth(-1)} className={`p-1 transition-colors ${isDarkMode ? 'text-gray-400 hover:text-white' : 'text-gray-500 hover:text-black'}`}>
-          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 19l-7-7 7-7"></path></svg>
+      <div className="flex items-center justify-between mb-6 relative" ref={pickerRef}>
+        <button
+          onClick={() => typeof onMonthChange === 'function' ? onMonthChange(-1) : shiftMonth(-1)}
+          className={`p-1 transition-colors ${isDarkMode ? 'text-gray-400 hover:text-white' : 'text-gray-500 hover:text-black'}`}
+        >
+          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 19l-7-7 7-7"></path>
+          </svg>
         </button>
-        <span className={`font-bold text-sm uppercase tracking-widest ${isDarkMode ? 'text-gray-100' : 'text-gray-900'}`}>{monthNames[calMonth]} {calYear}</span>
-        <button onClick={() => typeof onMonthChange === 'function' ? onMonthChange(1) : shiftMonth(1)} className={`p-1 transition-colors ${isDarkMode ? 'text-gray-400 hover:text-white' : 'text-gray-500 hover:text-black'}`}>
-          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7"></path></svg>
+
+        {/* Clickable Month & Year Trigger */}
+        <button
+          type="button"
+          onClick={handleOpenPicker}
+          className={`flex items-center gap-1.5 px-3 py-1 rounded-lg font-bold text-sm uppercase tracking-widest transition-colors cursor-pointer ${
+            isDarkMode
+              ? 'text-gray-100 hover:bg-gray-800'
+              : 'text-gray-900 hover:bg-gray-100'
+          }`}
+        >
+          <span>{monthNames[calMonth]} {calYear}</span>
+          <svg
+            className={`w-3.5 h-3.5 transition-transform duration-200 ${showPicker ? 'rotate-180 text-orange-500' : 'opacity-60'}`}
+            fill="none"
+            stroke="currentColor"
+            viewBox="0 0 24 24"
+          >
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M19 9l-7 7-7-7" />
+          </svg>
         </button>
+
+        <button
+          onClick={() => typeof onMonthChange === 'function' ? onMonthChange(1) : shiftMonth(1)}
+          className={`p-1 transition-colors ${isDarkMode ? 'text-gray-400 hover:text-white' : 'text-gray-500 hover:text-black'}`}
+        >
+          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7"></path>
+          </svg>
+        </button>
+
+        {/* Month & Year Picker Popover */}
+        {showPicker && (
+          <div
+            className={`absolute left-1/2 -translate-x-1/2 top-10 z-50 w-64 rounded-xl border p-3.5 shadow-2xl backdrop-blur-xl ${
+              isDarkMode
+                ? 'bg-[#121826]/95 border-gray-700 text-gray-100'
+                : 'bg-white/95 border-gray-200 text-gray-900'
+            }`}
+          >
+            {/* Year Selector Row */}
+            <div className="flex items-center justify-between mb-3 pb-2 border-b border-gray-500/20">
+              <button
+                type="button"
+                onClick={() => setPickerYear(y => y - 1)}
+                className={`p-1 rounded-md transition-colors ${isDarkMode ? 'hover:bg-gray-800 text-gray-400 hover:text-white' : 'hover:bg-gray-100 text-gray-500 hover:text-black'}`}
+              >
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M15 19l-7-7 7-7" />
+                </svg>
+              </button>
+              <span className="font-extrabold text-sm tracking-widest">{pickerYear}</span>
+              <button
+                type="button"
+                onClick={() => setPickerYear(y => y + 1)}
+                className={`p-1 rounded-md transition-colors ${isDarkMode ? 'hover:bg-gray-800 text-gray-400 hover:text-white' : 'hover:bg-gray-100 text-gray-500 hover:text-black'}`}
+              >
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M9 5l7 7-7 7" />
+                </svg>
+              </button>
+            </div>
+
+            {/* 3x4 Month Grid */}
+            <div className="grid grid-cols-3 gap-1.5">
+              {shortMonths.map((m, idx) => {
+                const isSelected = pickerYear === calYear && idx === calMonth;
+                return (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => handleSelectMonth(idx)}
+                    className={`py-2 rounded-lg text-xs font-bold uppercase tracking-wider transition-colors ${
+                      isSelected
+                        ? 'bg-orange-600 text-white shadow-sm'
+                        : isDarkMode
+                          ? 'text-gray-300 hover:bg-gray-800 hover:text-white'
+                          : 'text-gray-700 hover:bg-orange-50 hover:text-orange-600'
+                    }`}
+                  >
+                    {m}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Jump to Today */}
+            <button
+              type="button"
+              onClick={handleJumpToday}
+              className={`w-full mt-3 pt-2 border-t border-gray-500/20 text-[10px] font-bold uppercase tracking-widest transition-colors ${
+                isDarkMode ? 'text-orange-400 hover:text-orange-300' : 'text-orange-600 hover:text-orange-700'
+              }`}
+            >
+              Jump to Today
+            </button>
+          </div>
+        )}
       </div>
 
       {isModalLoading ? (
