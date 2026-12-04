@@ -209,24 +209,6 @@ export default function AttendanceCalendar({
         </div>
       )}
       
-      {/* Updated Footer Section with Clear Button */}
-      <div className="flex items-center justify-between mt-4 mb-6 px-1">
-        <p className={`text-[10px] ${isDarkMode ? 'text-gray-500' : 'text-gray-400'}`}>
-          Click any cell to manually toggle attendance status.
-        </p>
-        <button 
-          onClick={handleClearMonth}
-          disabled={isModalLoading}
-          className={`text-[10px] font-bold uppercase tracking-wider px-3 py-1.5 rounded-md border transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
-            isDarkMode 
-              ? 'border-red-500/30 text-red-400 hover:bg-red-500/10' 
-              : 'border-red-200 text-red-600 hover:bg-red-50'
-          }`}
-        >
-          Clear Month
-        </button>
-      </div>
-
       {/* Footer Section with Download CSV & Clear Month */}
       <div className="flex items-center justify-between mt-4 mb-6 px-1 gap-2">
         <p className={`text-[10px] ${isDarkMode ? 'text-gray-500' : 'text-gray-400'}`}>
