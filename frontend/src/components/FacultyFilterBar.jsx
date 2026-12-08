@@ -82,7 +82,7 @@ export default function FacultyFilterBar({
     if (selectedFilter.stream === 'All Streams') return 'All Streams';
     const parts = [selectedFilter.stream];
     if (selectedFilter.year && selectedFilter.year !== 'All') parts.push(selectedFilter.year);
-    if (selectedFilter.section && selectedFilter.section !== 'All') parts.push(`Sec ${selectedFilter.section}`);
+    if (selectedFilter.section && selectedFilter.section !== 'All') parts.push(selectedFilter.section);
     return parts.join(' · ');
   })();
 
