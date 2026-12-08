@@ -18,8 +18,11 @@ export default function FacultyFilterBar({
   const [hoverTop, setHoverTop] = useState(0);
   const [hoverYearTop, setHoverYearTop] = useState(0);
 
-  // Export CSV Month Picker State
+  // Export CSV Scope & Month Picker State
   const [showExportMenu, setShowExportMenu] = useState(false);
+  const [exportStream, setExportStream] = useState('All Streams');
+  const [exportAdmissionYear, setExportAdmissionYear] = useState('All');
+  const [exportSection, setExportSection] = useState('All');
   const [exportYear, setExportYear] = useState(new Date().getFullYear());
   const [exportMonth, setExportMonth] = useState(new Date().getMonth());
   const exportMonths = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -42,6 +45,15 @@ export default function FacultyFilterBar({
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
+
+  const handleToggleExportMenu = () => {
+    if (!showExportMenu) {
+      setExportStream(selectedFilter.stream || 'All Streams');
+      setExportAdmissionYear(selectedFilter.year || 'All');
+      setExportSection(selectedFilter.section || 'All');
+    }
+    setShowExportMenu((prev) => !prev);
+  };
 
   const handleStreamMouseEnter = (e, stream) => {
     setHoveredStream(stream);
@@ -76,6 +88,9 @@ export default function FacultyFilterBar({
   const menuBg = isDarkMode
     ? "bg-[#1a2130]/95 border-white/10 shadow-[0_10px_40px_rgba(0,0,0,0.5)]"
     : "bg-white/95 border-orange-200 shadow-[0_10px_40px_rgba(234,88,12,0.15)]";
+  const selectClass = `w-full rounded-lg px-2.5 py-1.5 text-xs font-bold border focus:outline-none focus:border-orange-500 ${
+    isDarkMode ? 'bg-[#0f172a] border-gray-700 text-gray-100' : 'bg-white border-gray-300 text-gray-900'
+  }`;
   const customScrollbar = `[&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full ${isDarkMode ? '[&::-webkit-scrollbar-thumb]:bg-gray-700 hover:[&::-webkit-scrollbar-thumb]:bg-gray-600' : '[&::-webkit-scrollbar-thumb]:bg-gray-300 hover:[&::-webkit-scrollbar-thumb]:bg-gray-400'}`;
 
   const displayLabel = (() => {
@@ -264,10 +279,10 @@ export default function FacultyFilterBar({
           Import CSV
         </button>
 
-        {/* Export Section Attendance CSV Button + Month Picker */}
+        {/* Export Section Attendance CSV Button + Scope & Month/Year Picker */}
         <div className="relative" ref={exportMenuRef}>
           <button
-            onClick={() => setShowExportMenu((prev) => !prev)}
+            onClick={handleToggleExportMenu}
             className={`px-4 py-2.5 rounded-xl font-bold transition-all border whitespace-nowrap active:scale-95 text-xs md:text-sm ${
               isDarkMode
                 ? 'bg-emerald-500/10 hover:bg-emerald-500/20 border-emerald-500/30 text-emerald-400'
@@ -279,18 +294,63 @@ export default function FacultyFilterBar({
 
           {showExportMenu && (
             <div
-              className={`absolute right-0 mt-2 z-50 w-60 rounded-xl border p-3.5 shadow-2xl backdrop-blur-2xl ${menuBg}`}
+              className={`absolute right-0 mt-2 z-50 w-64 rounded-xl border p-3.5 shadow-2xl backdrop-blur-2xl ${menuBg}`}
             >
-              <p className={`text-[10px] font-bold uppercase tracking-wider mb-2 truncate ${isDarkMode ? 'text-gray-400' : 'text-gray-500'}`}>
-                Export: {displayLabel}
+              <p className={`text-[10px] font-bold uppercase tracking-wider mb-2 ${isDarkMode ? 'text-gray-400' : 'text-gray-500'}`}>
+                Export Scope
               </p>
 
+              {/* Stream Selector */}
+              <select
+                value={exportStream}
+                onChange={(e) => {
+                  setExportStream(e.target.value);
+                  setExportAdmissionYear('All');
+                  setExportSection('All');
+                }}
+                className={`${selectClass} mb-2`}
+              >
+                <option value="All Streams">All Streams</option>
+                {STREAMS.map((stream) => (
+                  <option key={stream} value={stream}>{stream}</option>
+                ))}
+              </select>
+
+              {/* Admission Year & Section Selectors */}
+              {exportStream !== 'All Streams' && (
+                <div className="grid grid-cols-2 gap-1.5 mb-3">
+                  <select
+                    value={exportAdmissionYear}
+                    onChange={(e) => setExportAdmissionYear(e.target.value)}
+                    className={selectClass}
+                  >
+                    <option value="All">All Years</option>
+                    {getYearsForStream(exportStream).map((yr) => (
+                      <option key={yr} value={yr}>{yr}</option>
+                    ))}
+                  </select>
+
+                  <select
+                    value={exportSection}
+                    onChange={(e) => setExportSection(e.target.value)}
+                    className={selectClass}
+                  >
+                    <option value="All">All Sec</option>
+                    {STREAM_SECTIONS[exportStream]?.map((sec) => (
+                      <option key={sec} value={sec}>Sec {sec}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              {/* Calendar Year Row */}
               <div className="flex items-center justify-between mb-2.5 pb-2 border-b border-gray-500/20">
                 <button type="button" onClick={() => setExportYear((y) => y - 1)} className="px-2 py-0.5 font-bold hover:text-orange-500">‹</button>
                 <span className={`font-extrabold text-xs tracking-widest ${isDarkMode ? 'text-white' : 'text-gray-900'}`}>{exportYear}</span>
                 <button type="button" onClick={() => setExportYear((y) => y + 1)} className="px-2 py-0.5 font-bold hover:text-orange-500">›</button>
               </div>
 
+              {/* Month Grid */}
               <div className="grid grid-cols-3 gap-1.5 mb-3">
                 {exportMonths.map((m, idx) => (
                   <button
@@ -310,16 +370,42 @@ export default function FacultyFilterBar({
                 ))}
               </div>
 
-              <button
-                type="button"
-                onClick={() => {
-                  onExportCSV(exportYear, exportMonth);
-                  setShowExportMenu(false);
-                }}
-                className="w-full bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold py-2 rounded-lg transition-colors"
-              >
-                Download {exportMonths[exportMonth]} {exportYear}
-              </button>
+              {/* Monthly & Full-Year Download Buttons */}
+              <div className="flex flex-col gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    onExportCSV(exportYear, exportMonth, {
+                      stream: exportStream,
+                      year: exportAdmissionYear,
+                      section: exportSection
+                    });
+                    setShowExportMenu(false);
+                  }}
+                  className="w-full bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold py-2 rounded-lg transition-colors"
+                >
+                  Download {exportMonths[exportMonth]} {exportYear}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    onExportCSV(exportYear, 'all', {
+                      stream: exportStream,
+                      year: exportAdmissionYear,
+                      section: exportSection
+                    });
+                    setShowExportMenu(false);
+                  }}
+                  className={`w-full text-xs font-bold py-2 rounded-lg border transition-colors ${
+                    isDarkMode
+                      ? 'border-orange-500/40 text-orange-400 hover:bg-orange-500/10'
+                      : 'border-orange-300 text-orange-700 hover:bg-orange-50'
+                  }`}
+                >
+                  Download Full {exportYear}
+                </button>
+              </div>
             </div>
           )}
         </div>

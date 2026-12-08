@@ -160,13 +160,14 @@ router.get('/history', protect, instructorOnly, async (req, res) => {
   }
 });
 
-// Export Section / Filtered Attendance Data for a Month (Faculty Only)
+// Export Section / Filtered Attendance Data for a Month or Full Year (Faculty Only)
 router.get('/export', protect, instructorOnly, async (req, res) => {
   try {
     const { stream, admissionYear, section, calYear, calMonth } = req.query;
 
     const year = Number(calYear) || new Date().getFullYear();
-    const month = calMonth !== undefined ? Number(calMonth) : new Date().getMonth(); // 0-indexed
+    const isWholeYear = calMonth === 'all';
+    const month = !isWholeYear && calMonth !== undefined ? Number(calMonth) : new Date().getMonth(); // 0-indexed
 
     const studentQuery = { role: 'student' };
     if (stream && stream !== 'All Streams') studentQuery.stream = stream;
@@ -180,8 +181,13 @@ router.get('/export', protect, instructorOnly, async (req, res) => {
 
     const studentIds = students.map(s => s._id);
 
-    const startDate = new Date(Date.UTC(year, month, 1, 0, 0, 0, 0));
-    const endDate = new Date(Date.UTC(year, month + 1, 0, 23, 59, 59, 999));
+    const startDate = isWholeYear
+      ? new Date(Date.UTC(year, 0, 1, 0, 0, 0, 0))
+      : new Date(Date.UTC(year, month, 1, 0, 0, 0, 0));
+
+    const endDate = isWholeYear
+      ? new Date(Date.UTC(year, 11, 31, 23, 59, 59, 999))
+      : new Date(Date.UTC(year, month + 1, 0, 23, 59, 59, 999));
 
     const records = await Attendance.find({
       student: { $in: studentIds },

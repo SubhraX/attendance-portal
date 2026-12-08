@@ -58,18 +58,21 @@ export default function FacultyRecords() {
     }
   };
 
-  const handleExportSectionCSV = async (exportYear, exportMonth) => {
+  const handleExportSectionCSV = async (exportYear, exportMonth, filterOverride) => {
+    const activeFilter = filterOverride || selectedFilter;
+    const isWholeYear = exportMonth === 'all';
     const monthNames = [
       'January', 'February', 'March', 'April', 'May', 'June',
       'July', 'August', 'September', 'October', 'November', 'December'
     ];
+    const shortMonths = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
     try {
       const token = localStorage.getItem('token');
       const params = new URLSearchParams({
-        stream: selectedFilter.stream,
-        admissionYear: selectedFilter.year,
-        section: selectedFilter.section,
+        stream: activeFilter.stream,
+        admissionYear: activeFilter.year,
+        section: activeFilter.section,
         calYear: exportYear,
         calMonth: exportMonth
       });
@@ -91,49 +94,97 @@ export default function FacultyRecords() {
         return;
       }
 
-      const daysInMonth = new Date(exportYear, exportMonth + 1, 0).getDate();
-      const dayHeaders = Array.from({ length: daysInMonth }, (_, i) => String(i + 1));
-
-      const rows = [
-        ['Name', 'Email', 'Stream', 'Admission Year', 'Section', ...dayHeaders, 'Present', 'Absent', 'Attendance %']
-      ];
-
       const esc = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
+      const rows = [];
 
-      for (const st of list) {
-        const stMap = attendanceMap[st._id] || {};
-        let present = 0;
-        let absent = 0;
-        const dayCells = [];
+      if (isWholeYear) {
+        rows.push([
+          'Name', 'Email', 'Stream', 'Admission Year', 'Section',
+          ...shortMonths,
+          'Total Present', 'Total Absent', 'Attendance %'
+        ]);
 
-        for (let d = 1; d <= daysInMonth; d++) {
-          const key = `${exportYear}-${String(exportMonth + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-          const status = stMap[key];
-          if (status === 'present') {
-            dayCells.push('P');
-            present++;
-          } else if (status === 'absent') {
-            dayCells.push('A');
-            absent++;
-          } else {
-            dayCells.push('-');
-          }
+        for (const st of list) {
+          const stMap = attendanceMap[st._id] || {};
+          const monthlyPresent = Array(12).fill(0);
+          const monthlyAbsent = Array(12).fill(0);
+
+          Object.entries(stMap).forEach(([dateKey, status]) => {
+            const mIdx = Number(dateKey.slice(5, 7)) - 1;
+            if (mIdx >= 0 && mIdx < 12) {
+              if (status === 'present') monthlyPresent[mIdx]++;
+              else if (status === 'absent') monthlyAbsent[mIdx]++;
+            }
+          });
+
+          const monthCells = shortMonths.map((_, mIdx) => {
+            const p = monthlyPresent[mIdx];
+            const total = p + monthlyAbsent[mIdx];
+            return total > 0 ? `${p}/${total}` : '-';
+          });
+
+          const totalPresent = monthlyPresent.reduce((a, b) => a + b, 0);
+          const totalAbsent = monthlyAbsent.reduce((a, b) => a + b, 0);
+          const grandTotal = totalPresent + totalAbsent;
+          const pct = grandTotal > 0 ? `${Math.round((totalPresent / grandTotal) * 100)}%` : '0%';
+
+          rows.push([
+            esc(st.name),
+            esc(st.email),
+            esc(st.stream || 'Unassigned'),
+            esc(st.admissionYear || ''),
+            esc(st.section || 'Unassigned'),
+            ...monthCells,
+            totalPresent,
+            totalAbsent,
+            pct
+          ]);
         }
-
-        const total = present + absent;
-        const pct = total > 0 ? `${Math.round((present / total) * 100)}%` : '0%';
+      } else {
+        const daysInMonth = new Date(exportYear, exportMonth + 1, 0).getDate();
+        const dayHeaders = Array.from({ length: daysInMonth }, (_, i) => String(i + 1));
 
         rows.push([
-          esc(st.name),
-          esc(st.email),
-          esc(st.stream || 'Unassigned'),
-          esc(st.admissionYear || ''),
-          esc(st.section || 'Unassigned'),
-          ...dayCells,
-          present,
-          absent,
-          pct
+          'Name', 'Email', 'Stream', 'Admission Year', 'Section',
+          ...dayHeaders,
+          'Present', 'Absent', 'Attendance %'
         ]);
+
+        for (const st of list) {
+          const stMap = attendanceMap[st._id] || {};
+          let present = 0;
+          let absent = 0;
+          const dayCells = [];
+
+          for (let d = 1; d <= daysInMonth; d++) {
+            const key = `${exportYear}-${String(exportMonth + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+            const status = stMap[key];
+            if (status === 'present') {
+              dayCells.push('P');
+              present++;
+            } else if (status === 'absent') {
+              dayCells.push('A');
+              absent++;
+            } else {
+              dayCells.push('-');
+            }
+          }
+
+          const total = present + absent;
+          const pct = total > 0 ? `${Math.round((present / total) * 100)}%` : '0%';
+
+          rows.push([
+            esc(st.name),
+            esc(st.email),
+            esc(st.stream || 'Unassigned'),
+            esc(st.admissionYear || ''),
+            esc(st.section || 'Unassigned'),
+            ...dayCells,
+            present,
+            absent,
+            pct
+          ]);
+        }
       }
 
       const csvContent = rows.map((r) => r.join(',')).join('\n');
@@ -141,21 +192,23 @@ export default function FacultyRecords() {
       const url = URL.createObjectURL(blob);
 
       const filterSlug = [
-        selectedFilter.stream.replace(/\s+/g, '_'),
-        selectedFilter.year !== 'All' ? selectedFilter.year : null,
-        selectedFilter.section !== 'All' ? `Sec_${selectedFilter.section}` : null
+        activeFilter.stream.replace(/\s+/g, '_'),
+        activeFilter.year !== 'All' ? activeFilter.year : null,
+        activeFilter.section !== 'All' ? `Sec_${activeFilter.section}` : null
       ]
         .filter(Boolean)
         .join('_');
 
+      const periodSlug = isWholeYear ? `Full_${exportYear}` : `${monthNames[exportMonth]}_${exportYear}`;
+
       const link = document.createElement('a');
       link.href = url;
-      link.setAttribute('download', `${filterSlug}_${monthNames[exportMonth]}_${exportYear}_Attendance.csv`);
+      link.setAttribute('download', `${filterSlug}_${periodSlug}_Attendance.csv`);
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
       setTimeout(() => URL.revokeObjectURL(url), 100);
-      showToast('Section CSV downloaded!');
+      showToast(isWholeYear ? `${exportYear} yearly CSV downloaded!` : 'Monthly CSV downloaded!');
     } catch (err) {
       console.error('Export error:', err);
       showToast('Network error during export.');
