@@ -3,7 +3,9 @@ import RegisterStudentModal from './RegisterStudentModal';
 import StudentDetailsModal from './StudentDetailsModal';
 import FacultyFilterBar from './components/FacultyFilterBar';
 import StudentCard from './components/StudentCard';
+import BulkUploadModal from './components/BulkUploadModal';
 import { useTheme } from './ThemeContext';
+import { useToast } from './ToastContext';
 
 export const STREAM_SECTIONS = {
   "CSE": ["G", "H", "I", "J"],
@@ -21,17 +23,19 @@ export const STREAMS = Object.keys(STREAM_SECTIONS);
 
 export default function FacultyRecords() {
   const { isDarkMode } = useTheme();
-  
+  const { showToast } = useToast();
+
   // Data State
   const [students, setStudents] = useState([]);
   const [loading, setLoading] = useState(true);
-  
+
   // Filter & Search State
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedFilter, setSelectedFilter] = useState({ stream: 'All Streams', year: 'All', section: 'All' });
-  
+
   // Modal State
   const [showRegModal, setShowRegModal] = useState(false);
+  const [showBulkModal, setShowBulkModal] = useState(false);
   const [selectedStudent, setSelectedStudent] = useState(null);
 
   useEffect(() => {
@@ -54,10 +58,114 @@ export default function FacultyRecords() {
     }
   };
 
+  const handleExportSectionCSV = async (exportYear, exportMonth) => {
+    const monthNames = [
+      'January', 'February', 'March', 'April', 'May', 'June',
+      'July', 'August', 'September', 'October', 'November', 'December'
+    ];
+
+    try {
+      const token = localStorage.getItem('token');
+      const params = new URLSearchParams({
+        stream: selectedFilter.stream,
+        admissionYear: selectedFilter.year,
+        section: selectedFilter.section,
+        calYear: exportYear,
+        calMonth: exportMonth
+      });
+
+      const res = await fetch(
+        `https://attendance-portal-p2lp.onrender.com/api/attendance/export?${params.toString()}`,
+        { headers: { 'Authorization': `Bearer ${token}` } }
+      );
+      const data = await res.json();
+
+      if (!res.ok) {
+        showToast(data.message || 'Export failed.');
+        return;
+      }
+
+      const { students: list, attendanceMap } = data;
+      if (!list || list.length === 0) {
+        showToast('No students found for the selected filter.');
+        return;
+      }
+
+      const daysInMonth = new Date(exportYear, exportMonth + 1, 0).getDate();
+      const dayHeaders = Array.from({ length: daysInMonth }, (_, i) => String(i + 1));
+
+      const rows = [
+        ['Name', 'Email', 'Stream', 'Admission Year', 'Section', ...dayHeaders, 'Present', 'Absent', 'Attendance %']
+      ];
+
+      const esc = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
+
+      for (const st of list) {
+        const stMap = attendanceMap[st._id] || {};
+        let present = 0;
+        let absent = 0;
+        const dayCells = [];
+
+        for (let d = 1; d <= daysInMonth; d++) {
+          const key = `${exportYear}-${String(exportMonth + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+          const status = stMap[key];
+          if (status === 'present') {
+            dayCells.push('P');
+            present++;
+          } else if (status === 'absent') {
+            dayCells.push('A');
+            absent++;
+          } else {
+            dayCells.push('-');
+          }
+        }
+
+        const total = present + absent;
+        const pct = total > 0 ? `${Math.round((present / total) * 100)}%` : '0%';
+
+        rows.push([
+          esc(st.name),
+          esc(st.email),
+          esc(st.stream || 'Unassigned'),
+          esc(st.admissionYear || ''),
+          esc(st.section || 'Unassigned'),
+          ...dayCells,
+          present,
+          absent,
+          pct
+        ]);
+      }
+
+      const csvContent = rows.map((r) => r.join(',')).join('\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+
+      const filterSlug = [
+        selectedFilter.stream.replace(/\s+/g, '_'),
+        selectedFilter.year !== 'All' ? selectedFilter.year : null,
+        selectedFilter.section !== 'All' ? `Sec_${selectedFilter.section}` : null
+      ]
+        .filter(Boolean)
+        .join('_');
+
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', `${filterSlug}_${monthNames[exportMonth]}_${exportYear}_Attendance.csv`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      setTimeout(() => URL.revokeObjectURL(url), 100);
+      showToast('Section CSV downloaded!');
+    } catch (err) {
+      console.error('Export error:', err);
+      showToast('Network error during export.');
+    }
+  };
+
   const filteredStudents = students.filter(s => {
-    const matchesSearch = s.name.toLowerCase().includes(searchQuery.toLowerCase()) || 
+    const matchesSearch = s.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
                           s.email.toLowerCase().includes(searchQuery.toLowerCase());
-    
+
     let matchesFilter = false;
     if (selectedFilter.stream === 'All Streams') {
       matchesFilter = true;
@@ -67,20 +175,22 @@ export default function FacultyRecords() {
       const isSameSection = selectedFilter.section === 'All' || s.section === selectedFilter.section;
       matchesFilter = isSameStream && isSameYear && isSameSection;
     }
-    
+
     return matchesSearch && matchesFilter;
   });
 
   return (
     <div className="w-full flex flex-col h-full relative z-10">
-      
-      <FacultyFilterBar 
+
+      <FacultyFilterBar
         students={students}
         searchQuery={searchQuery}
         setSearchQuery={setSearchQuery}
         selectedFilter={selectedFilter}
         setSelectedFilter={setSelectedFilter}
         setShowRegModal={setShowRegModal}
+        setShowBulkModal={setShowBulkModal}
+        onExportCSV={handleExportSectionCSV}
         isDarkMode={isDarkMode}
       />
 
@@ -96,7 +206,7 @@ export default function FacultyRecords() {
             </div>
           ) : (
             filteredStudents.map((student, idx) => (
-              <StudentCard 
+              <StudentCard
                 key={student._id}
                 student={student}
                 index={idx}
@@ -111,7 +221,11 @@ export default function FacultyRecords() {
       {showRegModal && (
         <RegisterStudentModal onClose={() => setShowRegModal(false)} onSuccess={fetchStudents} />
       )}
-      
+
+      {showBulkModal && (
+        <BulkUploadModal onClose={() => setShowBulkModal(false)} onSuccess={fetchStudents} />
+      )}
+
       {selectedStudent && (
         <StudentDetailsModal student={selectedStudent} onClose={() => setSelectedStudent(null)} onUpdate={fetchStudents} />
       )}

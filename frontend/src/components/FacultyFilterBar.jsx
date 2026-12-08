@@ -8,6 +8,8 @@ export default function FacultyFilterBar({
   selectedFilter,
   setSelectedFilter,
   setShowRegModal,
+  setShowBulkModal,
+  onExportCSV,
   isDarkMode
 }) {
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
@@ -16,7 +18,14 @@ export default function FacultyFilterBar({
   const [hoverTop, setHoverTop] = useState(0);
   const [hoverYearTop, setHoverYearTop] = useState(0);
 
+  // Export CSV Month Picker State
+  const [showExportMenu, setShowExportMenu] = useState(false);
+  const [exportYear, setExportYear] = useState(new Date().getFullYear());
+  const [exportMonth, setExportMonth] = useState(new Date().getMonth());
+  const exportMonths = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
   const dropdownRef = useRef(null);
+  const exportMenuRef = useRef(null);
   const scrollContainerRef = useRef(null);
 
   useEffect(() => {
@@ -25,6 +34,9 @@ export default function FacultyFilterBar({
         setIsDropdownOpen(false);
         setHoveredStream(null);
         setHoveredYear(null);
+      }
+      if (exportMenuRef.current && !exportMenuRef.current.contains(event.target)) {
+        setShowExportMenu(false);
       }
     }
     document.addEventListener("mousedown", handleClickOutside);
@@ -45,7 +57,6 @@ export default function FacultyFilterBar({
     setHoverYearTop(e.currentTarget.offsetTop);
   };
 
-  // Dynamically derive unique sorted admission years for a stream (newest first)
   const getYearsForStream = (stream) => {
     const years = students
       .filter(s => s.stream === stream && s.admissionYear)
@@ -83,12 +94,12 @@ export default function FacultyFilterBar({
         <h2 className={`text-xl md:text-2xl font-extrabold tracking-wide ${isDarkMode ? 'text-white' : 'text-orange-950'}`}>Student Records</h2>
         <p className={`text-xs mt-0.5 font-medium ${isDarkMode ? 'text-gray-400' : 'text-orange-900/70'}`}>Information for all enrolled students.</p>
       </div>
-      
-      <div className="flex flex-col sm:flex-row w-full xl:w-auto gap-3 items-center">
-        
+
+      <div className="flex flex-wrap sm:flex-nowrap w-full xl:w-auto gap-3 items-center">
+
         {/* Custom Stream -> Year -> Section Dropdown */}
         <div
-          className="relative w-full sm:w-52"
+          className="relative w-full sm:w-48"
           ref={dropdownRef}
           onMouseLeave={() => { setHoveredStream(null); setHoveredYear(null); }}
         >
@@ -97,15 +108,15 @@ export default function FacultyFilterBar({
             className={`w-full rounded-xl pl-4 pr-3 py-2.5 focus:outline-none transition-all duration-300 border flex items-center justify-between font-bold text-xs md:text-sm ${glassInput} ${isDropdownOpen ? 'border-orange-500 ring-1 ring-orange-500/20' : 'hover:border-orange-400/50'}`}
           >
             <span className="truncate">{displayLabel}</span>
-            <svg 
-              className={`w-4 h-4 shrink-0 transition-transform duration-300 ${isDropdownOpen ? 'rotate-180 text-orange-500' : isDarkMode ? 'text-gray-400' : 'text-orange-400'}`} 
+            <svg
+              className={`w-4 h-4 shrink-0 transition-transform duration-300 ${isDropdownOpen ? 'rotate-180 text-orange-500' : isDarkMode ? 'text-gray-400' : 'text-orange-400'}`}
               fill="none" stroke="currentColor" viewBox="0 0 24 24"
             >
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M19 9l-7 7-7-7"></path>
             </svg>
           </button>
 
-          <div 
+          <div
             className={`absolute z-50 w-full mt-1.5 rounded-xl border shadow-2xl backdrop-blur-2xl transition-all duration-300 origin-top ${
               isDropdownOpen ? 'opacity-100 scale-100 pointer-events-auto' : 'opacity-0 scale-95 pointer-events-none'
             } ${menuBg}`}
@@ -121,15 +132,15 @@ export default function FacultyFilterBar({
               >
                 All Streams
               </div>
-              
+
               {STREAMS.map(stream => (
                 <div
                   key={stream}
                   onMouseEnter={(e) => handleStreamMouseEnter(e, stream)}
                   onClick={() => selectAndClose({ stream, year: 'All', section: 'All' })}
                   className={`flex items-center justify-between px-4 py-2.5 cursor-pointer font-bold text-xs transition-colors mx-1.5 rounded-lg ${
-                    selectedFilter.stream === stream 
-                      ? 'bg-orange-500/20 text-orange-500' 
+                    selectedFilter.stream === stream
+                      ? 'bg-orange-500/20 text-orange-500'
                       : isDarkMode ? 'text-gray-300 hover:bg-white/10 hover:text-white' : 'text-orange-950 hover:bg-orange-50'
                   }`}
                 >
@@ -141,14 +152,14 @@ export default function FacultyFilterBar({
               ))}
             </div>
 
-            {/* Level 2: Dynamic Years (falls back to Sections if no years exist yet) */}
+            {/* Level 2: Dynamic Years */}
             {isDropdownOpen && hoveredStream && (activeStreamYears.length > 0 || STREAM_SECTIONS[hoveredStream]?.length > 0) && (
-              <div 
+              <div
                 className={`absolute z-50 left-[102%] w-36 rounded-xl border shadow-2xl backdrop-blur-2xl py-1.5 animate-fade-in-up ${menuBg}`}
-                style={{ top: Math.max(0, hoverTop - 5) }} 
+                style={{ top: Math.max(0, hoverTop - 5) }}
               >
                 <div className={`max-h-56 overflow-y-auto flex flex-col ${customScrollbar}`}>
-                  <div 
+                  <div
                     onClick={() => selectAndClose({ stream: hoveredStream, year: 'All', section: 'All' })}
                     onMouseEnter={() => setHoveredYear(null)}
                     className={`px-4 py-2 cursor-pointer font-bold text-[11px] uppercase tracking-wider mx-1.5 rounded-lg mb-1 transition-colors ${
@@ -166,7 +177,7 @@ export default function FacultyFilterBar({
                         onClick={() => selectAndClose({ stream: hoveredStream, year, section: 'All' })}
                         className={`flex items-center justify-between px-4 py-2.5 cursor-pointer font-bold text-xs transition-colors mx-1.5 rounded-lg ${
                           selectedFilter.stream === hoveredStream && Number(selectedFilter.year) === year
-                            ? 'bg-orange-500/20 text-orange-500' 
+                            ? 'bg-orange-500/20 text-orange-500'
                             : isDarkMode ? 'text-gray-300 hover:bg-white/10 hover:text-white' : 'text-orange-950 hover:bg-orange-50'
                         }`}
                       >
@@ -183,7 +194,7 @@ export default function FacultyFilterBar({
                         onClick={() => selectAndClose({ stream: hoveredStream, year: 'All', section })}
                         className={`px-4 py-2.5 cursor-pointer font-bold text-xs transition-colors mx-1.5 rounded-lg ${
                           selectedFilter.stream === hoveredStream && selectedFilter.section === section
-                            ? 'bg-orange-500/20 text-orange-500' 
+                            ? 'bg-orange-500/20 text-orange-500'
                             : isDarkMode ? 'text-gray-300 hover:bg-white/10 hover:text-white' : 'text-orange-950 hover:bg-orange-50'
                         }`}
                       >
@@ -230,7 +241,7 @@ export default function FacultyFilterBar({
         </div>
 
         {/* Search Bar */}
-        <div className="relative w-full sm:w-56">
+        <div className="relative w-full sm:w-48">
           <input
             type="text"
             placeholder="Search..."
@@ -240,7 +251,79 @@ export default function FacultyFilterBar({
           />
           <svg className={`w-4 h-4 absolute right-3 top-3 ${isDarkMode ? 'text-gray-400' : 'text-orange-400'}`} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
         </div>
-        
+
+        {/* Import CSV Button */}
+        <button
+          onClick={() => setShowBulkModal(true)}
+          className={`px-4 py-2.5 rounded-xl font-bold transition-all border whitespace-nowrap active:scale-95 text-xs md:text-sm ${
+            isDarkMode
+              ? 'bg-white/5 hover:bg-white/10 border-white/10 text-gray-200'
+              : 'bg-white hover:bg-orange-50 border-orange-200 text-orange-950'
+          }`}
+        >
+          Import CSV
+        </button>
+
+        {/* Export Section Attendance CSV Button + Month Picker */}
+        <div className="relative" ref={exportMenuRef}>
+          <button
+            onClick={() => setShowExportMenu((prev) => !prev)}
+            className={`px-4 py-2.5 rounded-xl font-bold transition-all border whitespace-nowrap active:scale-95 text-xs md:text-sm ${
+              isDarkMode
+                ? 'bg-emerald-500/10 hover:bg-emerald-500/20 border-emerald-500/30 text-emerald-400'
+                : 'bg-emerald-50 hover:bg-emerald-100 border-emerald-200 text-emerald-700'
+            }`}
+          >
+            Export CSV
+          </button>
+
+          {showExportMenu && (
+            <div
+              className={`absolute right-0 mt-2 z-50 w-60 rounded-xl border p-3.5 shadow-2xl backdrop-blur-2xl ${menuBg}`}
+            >
+              <p className={`text-[10px] font-bold uppercase tracking-wider mb-2 truncate ${isDarkMode ? 'text-gray-400' : 'text-gray-500'}`}>
+                Export: {displayLabel}
+              </p>
+
+              <div className="flex items-center justify-between mb-2.5 pb-2 border-b border-gray-500/20">
+                <button type="button" onClick={() => setExportYear((y) => y - 1)} className="px-2 py-0.5 font-bold hover:text-orange-500">‹</button>
+                <span className={`font-extrabold text-xs tracking-widest ${isDarkMode ? 'text-white' : 'text-gray-900'}`}>{exportYear}</span>
+                <button type="button" onClick={() => setExportYear((y) => y + 1)} className="px-2 py-0.5 font-bold hover:text-orange-500">›</button>
+              </div>
+
+              <div className="grid grid-cols-3 gap-1.5 mb-3">
+                {exportMonths.map((m, idx) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => setExportMonth(idx)}
+                    className={`py-1.5 rounded-lg text-[11px] font-bold uppercase transition-colors ${
+                      exportMonth === idx
+                        ? 'bg-orange-600 text-white'
+                        : isDarkMode
+                          ? 'text-gray-300 hover:bg-white/10'
+                          : 'text-gray-700 hover:bg-orange-50'
+                    }`}
+                  >
+                    {m}
+                  </button>
+                ))}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  onExportCSV(exportYear, exportMonth);
+                  setShowExportMenu(false);
+                }}
+                className="w-full bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold py-2 rounded-lg transition-colors"
+              >
+                Download {exportMonths[exportMonth]} {exportYear}
+              </button>
+            </div>
+          )}
+        </div>
+
         {/* Register Button */}
         <button
           onClick={() => setShowRegModal(true)}

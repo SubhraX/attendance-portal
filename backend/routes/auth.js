@@ -157,6 +157,73 @@ router.get('/students', protect, instructorOnly, async (req, res) => {
   }
 });
 
+// Bulk Register / Update Students via CSV or Google Sheets (Faculty Only)
+router.post('/students/bulk', protect, instructorOnly, async (req, res) => {
+  try {
+    const { students } = req.body;
+    if (!Array.isArray(students) || students.length === 0) {
+      return res.status(400).json({ message: 'No student records provided' });
+    }
+
+    let created = 0;
+    let updated = 0;
+    const errors = [];
+
+    for (let i = 0; i < students.length; i++) {
+      const row = students[i];
+      const name = row.name?.toString().trim();
+      const email = row.email?.toString().trim().toLowerCase();
+
+      if (!name || !email) {
+        errors.push(`Row ${i + 2}: Missing name or email`);
+        continue;
+      }
+
+      const stream = row.stream?.toString().trim() || 'Unassigned';
+      const section = row.section?.toString().trim() || 'Unassigned';
+      const parsedYear = row.admissionYear ? Number(row.admissionYear) : null;
+      const admissionYear = parsedYear && !Number.isNaN(parsedYear) ? parsedYear : null;
+      const password = row.password?.toString().trim();
+
+      try {
+        const existing = await User.findOne({ email });
+
+        if (existing) {
+          existing.name = name;
+          if (row.stream) existing.stream = stream;
+          if (row.section) existing.section = section;
+          if (admissionYear !== null) existing.admissionYear = admissionYear;
+          if (password) existing.password = password; // Triggers pre-save bcrypt hash
+          await existing.save();
+          updated++;
+        } else {
+          await User.create({
+            name,
+            email,
+            password: password || 'Student@123',
+            role: 'student',
+            stream,
+            section,
+            admissionYear
+          });
+          created++;
+        }
+      } catch (rowErr) {
+        errors.push(`Row ${i + 2} (${email}): ${rowErr.message}`);
+      }
+    }
+
+    res.status(200).json({
+      message: `Sync complete: ${created} registered, ${updated} updated.`,
+      created,
+      updated,
+      errors
+    });
+  } catch (error) {
+    res.status(500).json({ message: 'Bulk upload failed', error: error.message });
+  }
+});
+
 // Remove a Student (Faculty Only)
 router.delete('/student/:id', protect, instructorOnly, async (req, res) => {
   try {

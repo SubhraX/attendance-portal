@@ -160,6 +160,53 @@ router.get('/history', protect, instructorOnly, async (req, res) => {
   }
 });
 
+// Export Section / Filtered Attendance Data for a Month (Faculty Only)
+router.get('/export', protect, instructorOnly, async (req, res) => {
+  try {
+    const { stream, admissionYear, section, calYear, calMonth } = req.query;
+
+    const year = Number(calYear) || new Date().getFullYear();
+    const month = calMonth !== undefined ? Number(calMonth) : new Date().getMonth(); // 0-indexed
+
+    const studentQuery = { role: 'student' };
+    if (stream && stream !== 'All Streams') studentQuery.stream = stream;
+    if (admissionYear && admissionYear !== 'All') studentQuery.admissionYear = Number(admissionYear);
+    if (section && section !== 'All') studentQuery.section = section;
+
+    const User = require('../models/User');
+    const students = await User.find(studentQuery)
+      .select('name email stream section admissionYear')
+      .sort({ name: 1 });
+
+    const studentIds = students.map(s => s._id);
+
+    const startDate = new Date(Date.UTC(year, month, 1, 0, 0, 0, 0));
+    const endDate = new Date(Date.UTC(year, month + 1, 0, 23, 59, 59, 999));
+
+    const records = await Attendance.find({
+      student: { $in: studentIds },
+      createdAt: { $gte: startDate, $lte: endDate }
+    });
+
+    // Build lookup: { [studentId]: { "YYYY-MM-DD": "present" | "absent" } }
+    const attendanceMap = {};
+    for (const rec of records) {
+      const sid = String(rec.student);
+      if (!attendanceMap[sid]) attendanceMap[sid] = {};
+
+      const dateObj = rec.createdAt || rec.date;
+      if (dateObj) {
+        const dateKey = new Date(dateObj).toISOString().slice(0, 10);
+        attendanceMap[sid][dateKey] = rec.status;
+      }
+    }
+
+    res.status(200).json({ students, attendanceMap });
+  } catch (error) {
+    res.status(500).json({ message: 'Failed to export attendance', error: error.message });
+  }
+});
+
 // Get specific student's attendance for the calendar (Faculty Only)
 router.get('/student/:id', protect, instructorOnly, async (req, res) => {
   try {
@@ -173,7 +220,6 @@ router.get('/student/:id', protect, instructorOnly, async (req, res) => {
 // NEW: Get logged-in student's OWN attendance (Student Panel)
 router.get('/my-records', protect, async (req, res) => {
   try {
-    // req.user is automatically populated by the authMiddleware
     const records = await Attendance.find({ student: req.user._id }).sort({ createdAt: 1 });
     res.status(200).json(records);
   } catch (error) {
